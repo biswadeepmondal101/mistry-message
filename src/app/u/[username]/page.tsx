@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import {
   Field,
   FieldError,
@@ -21,6 +22,9 @@ import * as z from "zod";
 
 const Page = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [messages, setMessages] = useState<string[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [streamedText, setStreamedText] = useState("");
 
   const params = useParams<{ username: string }>();
 
@@ -30,6 +34,10 @@ const Page = () => {
       content: "",
     },
   });
+
+  const handleMessageClick = (message: string) => {
+    form.setValue("content", message);
+  };
 
   const onSubmit = async (data: z.infer<typeof messageSchema>) => {
     setIsSubmitting(true);
@@ -51,6 +59,50 @@ const Page = () => {
       });
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const fetchSuggestedMessages = async () => {
+    setIsLoading(true);
+    setStreamedText("");
+    setMessages([]);
+
+    try {
+      const response = await fetch("/api/suggest-messages", {
+        method: "POST",
+      });
+
+      if (!response.body) throw new Error("No response body");
+
+      console.log(response.body);
+      // Read the stream
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let fullText = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        const chunk = decoder.decode(value, { stream: true });
+        fullText += chunk;
+        setStreamedText(fullText); // show live typing effect
+      }
+
+      // Parse the final result split by '||'
+      const parsed = fullText
+        .split("||")
+        .map((q) => q.trim())
+        .filter(Boolean);
+
+      setMessages(parsed);
+    } catch (error) {
+      console.error("Error fetching suggestions:", error);
+      const err = error as AxiosError<ApiResponce>;
+      toast.error("Message sending failed", {
+        description: err.response?.data.message ?? "Error in sending message",
+      });
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -84,6 +136,38 @@ const Page = () => {
             {isSubmitting ? <Loader2 className="animate-spin" /> : "send"}
           </Button>
         </form>
+      </div>
+      <div className="max-w-xl mx-auto p-6 flex flex-col gap-4">
+        <h2 className="text-xl font-semibold">AI Suggested Questions</h2>
+
+        <Button onClick={fetchSuggestedMessages} disabled={isLoading}>
+          {isLoading ? "Generating..." : "✨ Suggest Messages"}
+        </Button>
+
+        {/* Live streaming text */}
+        {isLoading && streamedText && (
+          <p className="text-sm text-gray-400 italic animate-pulse">
+            {streamedText}
+          </p>
+        )}
+
+        <Card>
+          <CardHeader>
+            <h3 className="text-xl font-semibold">Messages</h3>
+          </CardHeader>
+          <CardContent className="flex flex-col space-y-4">
+            {messages.map((message, index) => (
+              <Button
+                key={index}
+                className=" bg-slate-400 text-black mb-2 h-auto whitespace-normal py-2"
+                onClick={() => handleMessageClick(message)}
+              >
+                {message}
+              </Button>
+            ))}
+          </CardContent>
+        </Card>
+        <p>Tap any message to copy</p>
       </div>
     </div>
   );
