@@ -78,6 +78,6 @@ export async function POST(request: Request) {
     );
   } catch (error) {
     console.error("Error creating user:", error);
-    return { success: false, message: "Error creating user" };
+     return Response.json({ success: false, message: "Error creating user" });
   }
 }
